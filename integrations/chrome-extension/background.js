@@ -313,7 +313,38 @@ function platformOf(value) {
 
 // ---------------------------------------------------------------- 开始任务
 
+let taskWrites = Promise.resolve()
+const submissions = new Map()
+
+function updateTasks(update) {
+  const write = taskWrites.then(async () => {
+    const tasks = await readTasks()
+    update(tasks)
+    pruneTasks(tasks)
+    await writeTasks(tasks)
+    return tasks
+  })
+  taskWrites = write.catch(() => {})
+  return write
+}
+
 async function startTask(rawUrl, title) {
+  const url = canonicalVideoUrl(rawUrl)
+  const existing = submissions.get(url)
+  if (existing) {
+    const result = await existing
+    return result.ok ? { ...result, duplicate: true } : result
+  }
+  const submission = submitTask(url, title)
+  submissions.set(url, submission)
+  try {
+    return await submission
+  } finally {
+    submissions.delete(url)
+  }
+}
+
+async function submitTask(rawUrl, title) {
   const settings = await readSettings()
   // 只提交单个视频：B 站保留 BV/p，YouTube 去掉 list/index 等播放列表参数。
   const videoUrl = canonicalVideoUrl(String(rawUrl || '').trim())
@@ -391,11 +422,11 @@ async function startTask(rawUrl, title) {
     updatedAt: Date.now(),
     notified: false,
   }
-  tasks[taskId] = task
-  pruneTasks(tasks)
-  await writeTasks(tasks)
-  await refreshBadge(tasks)
-  await ensureAlarm(tasks)
+  const latest = await updateTasks((current) => {
+    current[taskId] = task
+  })
+  await refreshBadge(latest)
+  await ensureAlarm(latest)
   startPump()
   return { ok: true, taskId, task, settings }
 }
@@ -451,12 +482,16 @@ async function pollActiveInner() {
     }
   }
 
-  pruneTasks(tasks)
-  await writeTasks(tasks)
-  await refreshBadge(tasks)
-  await ensureAlarm(tasks)
-  if (Object.values(tasks).some((task) => task && !isFinal(task.status))) startPump()
-  return tasks
+  const latest = await updateTasks((current) => {
+    for (const task of active) {
+      if (!current[task.id]) continue
+      current[task.id] = { ...current[task.id], ...task }
+    }
+  })
+  await refreshBadge(latest)
+  await ensureAlarm(latest)
+  if (Object.values(latest).some((task) => task && !isFinal(task.status))) startPump()
+  return latest
 }
 
 // 2 秒软轮询：MV3 的 SW 会被休眠，所以同时用 alarms 兜底；SW 醒着时就近似实时。
@@ -787,11 +822,12 @@ async function taskSummary(taskId) {
     if (!response || response.code !== 0) {
       return { ok: false, error: errorMessage(response) || '读取省流失败' }
     }
-    const latest = await readTasks()
+    const latest = await updateTasks((current) => {
+      if (!current[taskId]) return
+      current[taskId].summary = String(response.data?.summary || '')
+      current[taskId].updatedAt = Date.now()
+    })
     if (!latest[taskId]) return { ok: false, error: '任务已从扩展列表移除' }
-    latest[taskId].summary = String(response.data?.summary || '')
-    latest[taskId].updatedAt = Date.now()
-    await writeTasks(latest)
     return { ok: true, summary: latest[taskId].summary, title: response.data?.title || latest[taskId].title || '' }
   } catch (error) {
     const message = String(error?.message || error)
@@ -803,10 +839,9 @@ async function taskSummary(taskId) {
 }
 
 async function dismissTask(taskId) {
-  const tasks = await readTasks()
-  if (!tasks[taskId]) return { ok: true }
-  delete tasks[taskId]
-  await writeTasks(tasks)
+  const tasks = await updateTasks((current) => {
+    delete current[taskId]
+  })
   await refreshBadge(tasks)
   return { ok: true }
 }
