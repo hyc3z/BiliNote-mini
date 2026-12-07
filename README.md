@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/hyc3z/BiliNote-mini/releases/tag/v0.7.6">v0.7.6</a>
+  <a href="https://github.com/hyc3z/BiliNote-mini/releases/tag/v0.7.7">v0.7.7</a>
   ·
   <a href="integrations/chrome-extension/README.md">Chrome extension 0.6.4</a>
   ·
@@ -40,10 +40,10 @@ BiliNote Mini 是一个本地优先的视频笔记工具。它优先读取 B 站
 
 ### Windows 安装（推荐）
 
-从 [Releases](https://github.com/hyc3z/BiliNote-mini/releases/tag/v0.7.6) 下载：
+从 [Releases](https://github.com/hyc3z/BiliNote-mini/releases/tag/v0.7.7) 下载：
 
-- `BiliNoteMini-Setup-0.7.6.exe`：按当前用户安装，不需要管理员权限；
-- `BiliNoteMini-0.7.6-Setup.zip`：ZIP 备用安装包，解压后运行 `install.cmd`。
+- `BiliNoteMini-Setup-0.7.7.exe`：按当前用户安装，不需要管理员权限；
+- `BiliNoteMini-0.7.7-Setup.zip`：ZIP 备用安装包，解压后运行 `install.cmd`。
 
 安装器会把程序放到 `%LOCALAPPDATA%\BiliNote Mini`（若目录被安全策略拒绝，会自动尝试其他可写目录或提示用 `/DIR=` 指定），使用内置 `uv` 准备 Python 3.12 和依赖，创建 `Start-BiliNoteMini.cmd` / `Open-BiliNoteMini.cmd` / `Stop-BiliNoteMini.cmd`，并尝试创建托盘和登录自启动。
 
@@ -150,10 +150,10 @@ BiliNote Mini is a local-first video note tool. It prefers Bilibili subtitles, f
 
 ### Windows install (recommended)
 
-Download from [Releases](https://github.com/hyc3z/BiliNote-mini/releases/tag/v0.7.6):
+Download from [Releases](https://github.com/hyc3z/BiliNote-mini/releases/tag/v0.7.7):
 
-- `BiliNoteMini-Setup-0.7.6.exe` — per-user install, no administrator required;
-- `BiliNoteMini-0.7.6-Setup.zip` — portable ZIP; extract and run `install.cmd`.
+- `BiliNoteMini-Setup-0.7.7.exe` — per-user install, no administrator required;
+- `BiliNoteMini-0.7.7-Setup.zip` — portable ZIP; extract and run `install.cmd`.
 
 The installer uses `%LOCALAPPDATA%\BiliNote Mini` (or another writable fallback, or a custom `/DIR=`), prepares Python 3.12 and dependencies with the bundled `uv`, creates `Start-BiliNoteMini.cmd` / `Open-BiliNoteMini.cmd` / `Stop-BiliNoteMini.cmd`, and attempts to install the tray and logon autostart.
 

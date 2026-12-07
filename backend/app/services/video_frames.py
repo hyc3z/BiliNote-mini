@@ -33,20 +33,35 @@ def frame(task_id, seconds):
         headers={}
         if source is None:
             from app.downloaders.bilibili_downloader import BilibiliDownloader
-            downloader=BilibiliDownloader() if audio.get('platform','bilibili')=='bilibili' else None
+            from app.downloaders.external_downloader import _write_cookie_file, youtube_ydl_options
+            platform = audio.get('platform', 'bilibili')
+            downloader=BilibiliDownloader() if platform=='bilibili' else None
             options={'quiet':True,'no_warnings':True,'noplaylist':True,'format':'worstvideo[ext=mp4]/worst[ext=mp4]/worst','socket_timeout':15}
-            if downloader and downloader._cookiefile:options['cookiefile']=downloader._cookiefile
-            webpage=(audio.get('raw_info') or {}).get('webpage_url') if audio.get('platform') in ('youtube','instagram') else 'https://www.bilibili.com/video/'+audio['video_id'].replace('_p','?p=')
-            with yt_dlp.YoutubeDL(options) as ydl:
-                info=ydl.extract_info(webpage,download=False)
-            if audio.get('platform')=='instagram':
-                options['outtmpl']=str(folder/'source.%(ext)s')
-                with FileLock(str(folder/'source.lock'),timeout=90), yt_dlp.YoutubeDL(options) as ydl:
-                    info=ydl.extract_info(webpage,download=True)
-                    source=ydl.prepare_filename(info)
-                headers={}
-            else:
-                headers=info.get('http_headers',{})
+            if platform == 'youtube':
+                options.update(youtube_ydl_options())
+            temp_cookie = _write_cookie_file(platform) if platform in ('youtube', 'instagram') else None
+            if downloader and downloader._cookiefile:
+                options['cookiefile']=downloader._cookiefile
+            elif temp_cookie:
+                options['cookiefile']=temp_cookie
+            webpage=(audio.get('raw_info') or {}).get('webpage_url') if platform in ('youtube','instagram') else 'https://www.bilibili.com/video/'+audio['video_id'].replace('_p','?p=')
+            try:
+                with yt_dlp.YoutubeDL(options) as ydl:
+                    info=ydl.extract_info(webpage,download=False)
+                if platform=='instagram':
+                    options['outtmpl']=str(folder/'source.%(ext)s')
+                    with FileLock(str(folder/'source.lock'),timeout=90), yt_dlp.YoutubeDL(options) as ydl:
+                        info=ydl.extract_info(webpage,download=True)
+                        source=ydl.prepare_filename(info)
+                    headers={}
+                else:
+                    headers=info.get('http_headers',{})
+            finally:
+                if temp_cookie:
+                    try:
+                        os.unlink(temp_cookie)
+                    except OSError:
+                        pass
             if source is None:source=info['url']
         with av.open(source,options={'headers':''.join(f'{k}: {v}\r\n' for k,v in headers.items())} if headers else {},timeout=20) as container:
             stream=container.streams.video[0]

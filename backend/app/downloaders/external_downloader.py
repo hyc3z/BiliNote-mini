@@ -1,4 +1,7 @@
+import importlib.util
 import os
+import shutil
+import sys
 import tempfile
 from pathlib import Path
 import yt_dlp
@@ -11,6 +14,50 @@ from app.utils.video_source import detect
 COOKIE_DOMAINS = {'youtube': '.youtube.com', 'instagram': '.instagram.com'}
 
 
+def _find_deno_executable() -> str | None:
+    exe_name = 'deno.exe' if os.name == 'nt' else 'deno'
+    candidates = [
+        Path(sys.executable).parent / exe_name,
+        Path(sys.prefix) / ('Scripts' if os.name == 'nt' else 'bin') / exe_name,
+    ]
+    for candidate in candidates:
+        if candidate.is_file():
+            return str(candidate)
+    try:
+        import deno  # type: ignore
+        finder = getattr(deno, 'find_deno_bin', None)
+        if callable(finder):
+            found = finder()
+            if found and Path(found).is_file():
+                return str(found)
+    except Exception:
+        pass
+    return shutil.which('deno')
+
+
+def youtube_ydl_options() -> dict:
+    """为 YouTube 提取配置可用的 JS 运行时与 EJS 求解器兜底。
+
+    打包版托盘直接以绝对路径启动 .venv\\Scripts\\python.exe，不会把 .venv\\Scripts
+    放进 PATH；显式传入可执行路径可保证内置 deno 被 yt-dlp 识别，同时兼容仅装了
+    node/bun/quickjs 的开发环境。
+    """
+    runtimes: dict[str, dict[str, str]] = {}
+    deno_path = _find_deno_executable()
+    if deno_path:
+        runtimes['deno'] = {'path': deno_path}
+    for name, binary in (('node', 'node'), ('bun', 'bun'), ('quickjs', 'qjs')):
+        found = shutil.which(binary)
+        if found:
+            runtimes[name] = {'path': found}
+    opts: dict = {}
+    if runtimes:
+        opts['js_runtimes'] = runtimes
+    if importlib.util.find_spec('yt_dlp_ejs') is None:
+        opts['remote_components'] = ['ejs:github']
+    return opts
+
+
 def _write_cookie_file(platform: str) -> str | None:
     cookie = CookieConfigManager().get(platform)
     domain = COOKIE_DOMAINS.get(platform)
@@ -19,10 +66,11 @@ def _write_cookie_file(platform: str) -> str | None:
     tmp = tempfile.NamedTemporaryFile(mode='w', suffix='.txt', delete=False, encoding='utf-8')
     try:
         tmp.write('# Netscape HTTP Cookie File\n')
-        for pair in cookie.split('; '):
+        for raw_pair in cookie.split(';'):
+            pair = raw_pair.strip()
             if '=' in pair:
                 key, value = pair.split('=', 1)
-                tmp.write(f'{domain}\tTRUE\t/\tFALSE\t0\t{key}\t{value}\n')
+                tmp.write(f'{domain}\tTRUE\t/\tFALSE\t0\t{key.strip()}\t{value.strip()}\n')
     finally:
         tmp.close()
     return tmp.name
@@ -33,6 +81,8 @@ class ExternalDownloader(Downloader):
         platform=detect(video_url)
         folder=Path(output_dir or 'data');folder.mkdir(parents=True,exist_ok=True)
         options={**YDL_RETRY_OPTS,'format':'bestaudio/best','outtmpl':str(folder/(platform+'-%(id)s.%(ext)s')),'noplaylist':True,'quiet':True,'postprocessors':[]}
+        if platform == 'youtube':
+            options.update(youtube_ydl_options())
         ffmpeg_location = get_ffmpeg_location()
         if ffmpeg_location:
             options['ffmpeg_location'] = ffmpeg_location
